@@ -16,6 +16,9 @@ DARK_SQUARE = "#B58863"
 HIGHLIGHT_COLOR = "#7FC97F"
 LAST_MOVE_LIGHT = "#CDD16A"
 LAST_MOVE_DARK = "#AAA23A"
+LABEL_COLOR = "#666666"
+
+MARGIN = 20  # Space for file/rank labels
 
 
 class BoardView(tk.Canvas):
@@ -33,7 +36,9 @@ class BoardView(tk.Canvas):
     ) -> None:
         self.square_size = square_size
         self.board_px = square_size * 8
-        super().__init__(parent, width=self.board_px, height=self.board_px)
+        total_w = self.board_px + MARGIN  # margin on left for rank numbers
+        total_h = self.board_px + MARGIN  # margin on bottom for file letters
+        super().__init__(parent, width=total_w, height=total_h)
 
         self.on_move = on_move
         self.flipped = flipped
@@ -58,7 +63,7 @@ class BoardView(tk.Canvas):
         self._draw()
 
     def _square_to_coords(self, square: int) -> tuple[int, int]:
-        """Convert chess square index to canvas pixel coordinates (top-left)."""
+        """Convert chess square index to canvas pixel coordinates (top-left of square)."""
         file = chess.square_file(square)
         rank = chess.square_rank(square)
         if self.flipped:
@@ -67,12 +72,14 @@ class BoardView(tk.Canvas):
         else:
             col = file
             row = 7 - rank
-        return col * self.square_size, row * self.square_size
+        return MARGIN + col * self.square_size, row * self.square_size
 
     def _coords_to_square(self, x: int, y: int) -> int:
         """Convert canvas pixel coordinates to chess square index."""
-        col = x // self.square_size
+        col = (x - MARGIN) // self.square_size
         row = y // self.square_size
+        col = max(0, min(7, col))
+        row = max(0, min(7, row))
         if self.flipped:
             file = 7 - col
             rank = row
@@ -138,9 +145,29 @@ class BoardView(tk.Canvas):
                     fill="#444444", outline="",
                 )
 
+        # File letters (a-h) along the bottom
+        files = "abcdefgh"
+        for col in range(8):
+            file_idx = (7 - col) if self.flipped else col
+            label = files[file_idx]
+            cx = MARGIN + col * sz + sz // 2
+            cy = self.board_px + MARGIN // 2
+            self.create_text(cx, cy, text=label, font=("Arial", 10), fill=LABEL_COLOR)
+
+        # Rank numbers (1-8) along the left
+        for row in range(8):
+            rank_num = (row + 1) if self.flipped else (8 - row)
+            cx = MARGIN // 2
+            cy = row * sz + sz // 2
+            self.create_text(cx, cy, text=str(rank_num), font=("Arial", 10), fill=LABEL_COLOR)
+
     def _on_click(self, event: tk.Event) -> None:
         """Handle click: select piece or make move."""
         if self.board is None:
+            return
+
+        # Ignore clicks in the margin area
+        if event.x < MARGIN or event.y >= self.board_px:
             return
 
         square = self._coords_to_square(event.x, event.y)

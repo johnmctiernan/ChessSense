@@ -1,5 +1,6 @@
 """Main application window — board + info panel + controls."""
 
+import re
 import tkinter as tk
 from typing import Callable
 
@@ -58,8 +59,22 @@ class AppWindow:
         self.explanation_text = tk.Text(
             right_panel, wrap=tk.WORD, font=("Arial", 10),
             height=16, state=tk.DISABLED, bg="#FAFAFA",
+            padx=8, pady=6,
         )
         self.explanation_text.pack(fill=tk.BOTH, expand=True, pady=(4, 8))
+
+        # Markdown-style text tags
+        self.explanation_text.tag_configure("h1", font=("Arial", 13, "bold"), spacing3=4)
+        self.explanation_text.tag_configure("h2", font=("Arial", 11, "bold"), spacing3=3)
+        self.explanation_text.tag_configure("bold", font=("Arial", 10, "bold"))
+        self.explanation_text.tag_configure("bullet", lmargin1=16, lmargin2=28)
+
+        # Generation time label
+        self.time_label = tk.Label(
+            right_panel, text="",
+            font=("Arial", 9), anchor="e", fg="#888888",
+        )
+        self.time_label.pack(fill=tk.X, pady=(0, 4))
 
         # Next puzzle button
         self.next_button = tk.Button(
@@ -78,13 +93,47 @@ class AppWindow:
         self.status_label.config(text=text, fg=color)
 
     def set_explanation(self, text: str) -> None:
-        self.explanation_text.config(state=tk.NORMAL)
-        self.explanation_text.delete("1.0", tk.END)
-        self.explanation_text.insert("1.0", text)
-        self.explanation_text.config(state=tk.DISABLED)
+        """Render text with basic markdown support (headers, bold, bullets)."""
+        widget = self.explanation_text
+        widget.config(state=tk.NORMAL)
+        widget.delete("1.0", tk.END)
+
+        for line in text.split("\n"):
+            # Headers
+            if line.startswith("## "):
+                widget.insert(tk.END, line[3:] + "\n", "h2")
+            elif line.startswith("# "):
+                widget.insert(tk.END, line[2:] + "\n", "h1")
+            # Bullet points
+            elif line.strip().startswith(("- ", "* ", "• ")):
+                content = re.sub(r"^\s*[-*•]\s*", "", line)
+                self._insert_with_bold(widget, f"  \u2022 {content}\n", "bullet")
+            # Numbered lists
+            elif re.match(r"^\s*\d+[.)]\s", line):
+                content = re.sub(r"^\s*\d+[.)]\s*", "", line)
+                num = re.match(r"^\s*(\d+[.)])", line).group(1)
+                self._insert_with_bold(widget, f"  {num} {content}\n", "bullet")
+            else:
+                self._insert_with_bold(widget, line + "\n")
+
+        widget.config(state=tk.DISABLED)
+
+    def _insert_with_bold(self, widget: tk.Text, text: str, base_tag: str = "") -> None:
+        """Insert text, rendering **bold** segments with the bold tag."""
+        parts = re.split(r"(\*\*.*?\*\*)", text)
+        for part in parts:
+            if part.startswith("**") and part.endswith("**"):
+                tags = ("bold", base_tag) if base_tag else ("bold",)
+                widget.insert(tk.END, part[2:-2], tags)
+            else:
+                widget.insert(tk.END, part, (base_tag,) if base_tag else ())
+
+    def set_generation_time(self, seconds: float) -> None:
+        self.time_label.config(text=f"Generated in {seconds:.1f}s")
 
     def clear_explanation(self) -> None:
         self.set_explanation("")
+        self.time_label.config(text="")
 
     def run(self) -> None:
         self.root.mainloop()
